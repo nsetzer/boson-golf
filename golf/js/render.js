@@ -1,4 +1,4 @@
-// Canvas rendering. Ground, field contours and solids are cached in off-screen
+// Canvas rendering. Turf shading, ground, field contours and solids are cached in off-screen
 // layers and only redrawn when the level, size or placed objects change.
 import {
   BALL_R, CHARGE_R, GREEN_R, HOLE_R, METAL_R, TEE_R, WORLD_H, WORLD_W,
@@ -8,6 +8,7 @@ import {
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const layer = () => document.createElement("canvas").getContext("2d");
+const turf = layer();
 const ground = layer();
 const field = layer();
 const solids = layer();
@@ -27,7 +28,7 @@ export function resize(top, bottom) {
     ox: (w - WORLD_W * scale) / 2,
     oy: top + (h - top - bottom - WORLD_H * scale) / 2,
   });
-  for (const c of [ctx, ground, field, solids]) {
+  for (const c of [ctx, turf, ground, field, solids]) {
     c.canvas.width = Math.round(w * dpr);
     c.canvas.height = Math.round(h * dpr);
   }
@@ -65,18 +66,12 @@ export function drawCourse(level) {
   const rnd = seededRandom(4242);
   const g = ground;
   wipe(g);
-  g.fillStyle = "#1d4a26";
-  g.fillRect(0, 0, g.canvas.width, g.canvas.height);
   worldSpace(g);
 
   g.save();
   g.beginPath();
   g.roundRect(0, 0, WORLD_W, WORLD_H, 26);
   g.clip();
-  for (let y = 0, i = 0; y < WORLD_H; y += 100, i++) {
-    g.fillStyle = i % 2 ? "#3a8a44" : "#35813f";
-    g.fillRect(0, y, WORLD_W, 100);
-  }
   g.lineWidth = 2;
   for (const [style, count] of [["#ffffff12", 1500], ["#00000016", 1500]]) {
     g.strokeStyle = style;
@@ -181,20 +176,80 @@ const CELL = 10;
 const COLS = WORLD_W / CELL + 1;
 const ROWS = WORLD_H / CELL + 1;
 const values = new Float32Array(COLS * ROWS);
-const tint = layer();
-tint.canvas.width = COLS;
-tint.canvas.height = ROWS;
+const SHADE = 3; // shading pixels per grid cell
+const shade = layer();
+shade.canvas.width = (COLS - 1) * SHADE;
+shade.canvas.height = (ROWS - 1) * SHADE;
 const STEP = 0.22;
 // asinh is monotonic, so these are true equipotentials, just spaced for reading.
 const squash = (u) => Math.asinh(u / 20);
 
-/** Equipotential lines of the ball's energy: red = valley, blue = hill. */
+const LOW = [20, 74, 38];
+const FLAT = [55, 133, 65];
+const HIGH = [150, 196, 88];
+
+/** Grass colour of the band between contour k and k + 1: dark = low, light = high. */
+function bandColor(k) {
+  const h = Math.max(-1, Math.min(1, ((k + 0.5) * STEP) / 3.2));
+  const end = h < 0 ? LOW : HIGH;
+  const mow = k % 2 ? 1.035 : 0.965; // alternate bands, like mowing stripes
+  return FLAT.map((c, i) => (c + (end[i] - c) * Math.abs(h)) * mow);
+}
+
+/** Shade the grass in bands whose edges are exactly the contour lines. */
+function drawTurf(lo, hi) {
+  turf.setTransform(1, 0, 0, 1, 0, 0);
+  turf.fillStyle = "#1d4a26";
+  turf.fillRect(0, 0, turf.canvas.width, turf.canvas.height);
+  worldSpace(turf);
+  turf.save();
+  turf.beginPath();
+  turf.roundRect(0, 0, WORLD_W, WORLD_H, 26);
+  turf.clip();
+  if (lo > hi) {
+    // No field: plain mowing stripes.
+    for (let y = 0, i = 0; y < WORLD_H; y += 100, i++) {
+      turf.fillStyle = i % 2 ? "#3a8a44" : "#35813f";
+      turf.fillRect(0, y, WORLD_W, 100);
+    }
+    turf.restore();
+    return;
+  }
+  const first = Math.floor(lo / STEP);
+  const colors = [];
+  for (let k = first; k <= hi / STEP; k++) colors.push(bandColor(k));
+  const { width, height } = shade.canvas;
+  const img = shade.createImageData(width, height);
+  const px = img.data;
+  for (let y = 0, p = 0; y < height; y++) {
+    const gy = (y + 0.5) / SHADE;
+    const r = Math.floor(gy);
+    const fy = gy - r;
+    for (let x = 0; x < width; x++, p += 4) {
+      const gx = (x + 0.5) / SHADE;
+      const c = Math.floor(gx);
+      const fx = gx - c;
+      const i = r * COLS + c;
+      const top = values[i] + (values[i + 1] - values[i]) * fx;
+      const bottom = values[i + COLS] + (values[i + COLS + 1] - values[i + COLS]) * fx;
+      const rgb = colors[Math.floor((top + (bottom - top) * fy) / STEP) - first];
+      px[p] = rgb[0];
+      px[p + 1] = rgb[1];
+      px[p + 2] = rgb[2];
+      px[p + 3] = 255;
+    }
+  }
+  shade.putImageData(img, 0, 0);
+  turf.drawImage(shade.canvas, 0, 0, WORLD_W, WORLD_H);
+  turf.restore();
+}
+
+/** Equipotentials of the ball's energy: warm lines = valley, cool lines = hill. */
 export function drawField(level, objects) {
   wipe(field);
   const sources = buildSources(level, objects);
-  if (!sources.length) return;
+  if (!sources.length) return drawTurf(Infinity, -Infinity);
 
-  const img = tint.createImageData(COLS, ROWS);
   let lo = Infinity;
   let hi = -Infinity;
   for (let r = 0, i = 0; r < ROWS; r++) {
@@ -203,18 +258,15 @@ export function drawField(level, objects) {
       values[i] = v;
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
-      img.data.set(v < 0 ? [225, 60, 60] : [60, 120, 255], i * 4);
-      img.data[i * 4 + 3] = Math.min(110, Math.max(0, Math.abs(v) - 1.5) * 60);
     }
   }
-  tint.putImageData(img, 0, 0);
+  drawTurf(lo, hi);
 
   worldSpace(field);
   field.save();
   field.beginPath();
   field.roundRect(0, 0, WORLD_W, WORLD_H, 26);
   field.clip();
-  field.drawImage(tint.canvas, -CELL / 2, -CELL / 2, COLS * CELL, ROWS * CELL);
   field.lineCap = "round";
   for (let k = Math.ceil(lo / STEP); k <= hi / STEP; k++) {
     const major = k % 4 === 0;
@@ -350,6 +402,7 @@ function drawPath(shot, fade) {
 export function drawFrame(scene) {
   const { level } = scene;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(turf.canvas, 0, 0);
   ctx.drawImage(ground.canvas, 0, 0);
   ctx.drawImage(field.canvas, 0, 0);
   worldSpace(ctx);

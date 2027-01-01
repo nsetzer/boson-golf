@@ -45,9 +45,10 @@ let tick = 0;
 let settleUntil = 0;
 let confetti = [];
 let dirty = true;
+let fieldDirty = true; // field layers are redrawn at most once per frame
 
 function refresh() {
-  drawField(level, objects);
+  fieldDirty = true;
   shot = mode === "title" ? null : simulate(level, objects);
   if (mode !== "title") {
     const n = objects.length;
@@ -388,6 +389,8 @@ function frame(now) {
   }
   if (dirty) {
     dirty = false;
+    if (fieldDirty) drawField(level, objects);
+    fieldDirty = false;
     drawFrame({
       level,
       objects: drag?.moved ? objects.filter((o) => o !== drag.object) : objects,
