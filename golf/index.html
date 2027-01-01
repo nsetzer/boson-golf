@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4a26">
+<meta name="description" content="Bend a golf ball's path with charges and metal. Ten holes.">
+<title>Boson Golf</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%232f7d3b'/%3E%3Cpath d='M13 25V6l11 5-9 4' fill='%23e5484d' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Golf course"></canvas>
+
+<div id="hud" hidden>
+  <div id="holeInfo" aria-live="polite"></div>
+  <button id="pauseBtn" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+</div>
+<div id="toast" role="status"></div>
+
+<nav id="palette" aria-label="Objects" hidden>
+  <button class="item" data-type="plus" aria-label="Positive charge: pulls the ball"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#e5484d"/><path d="M24 14v20M14 24h20"/></svg></button>
+  <button class="item" data-type="minus" aria-label="Negative charge: pushes the ball"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" fill="#3b82f6"/><path d="M14 24h20"/></svg></button>
+  <button class="item" data-type="metal" aria-label="Metal: bends the field and bounces the ball"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#8d99a6"/><circle cx="24" cy="24" r="15" fill="#c9d1d9"/><path d="M15 27 27 15M21 33 33 21" stroke="#fff" stroke-width="3"/></svg></button>
+  <span class="gap"></span>
+  <button id="trash" aria-label="Trash: drag an object here to remove it"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5"/></svg></button>
+  <button id="playBtn" aria-label="Shoot"><svg viewBox="0 0 24 24"><path class="play" d="M8 5v14l11-7z"/><path class="stop" d="M7 7h10v10H7z"/></svg></button>
+</nav>
+<div id="ghost" aria-hidden="true"></div>
+
+<section id="title" class="screen">
+  <h1>Boson Golf</h1>
+  <p>Shape the field. Sink the ball.</p>
+  <button id="startBtn" class="primary">Play</button>
+  <div id="levels" aria-label="Level select"></div>
+  <div id="total"></div>
+</section>
+
+<section id="pause" class="screen modal" hidden>
+  <div class="card">
+    <h2>Paused</h2>
+    <button id="resumeBtn" class="primary">Resume</button>
+    <button id="clearBtn">Clear objects</button>
+    <button id="soundBtn">Sound: on</button>
+    <button id="homeBtn">Title screen</button>
+  </div>
+</section>
+
+<section id="win" class="screen modal" hidden>
+  <div class="card">
+    <h2 id="winTitle"></h2>
+    <div id="winStars" class="stars"></div>
+    <div id="winScore"></div>
+    <dl id="winRows"></dl>
+    <button id="nextBtn" class="primary">Next hole</button>
+    <button id="againBtn">Play again</button>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
